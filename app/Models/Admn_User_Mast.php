@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use Illuminate\Database\Eloquent\Casts\Attribute;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
@@ -338,5 +339,18 @@ class Admn_User_Mast extends Model
         return DB::table('hr_mast_enga_name')
             ->where('Enga_UIN', $this->Enga_UIN)
             ->first(['Enga_UIN', 'Enga_Name', 'Enga_Type', 'Enga_Desp']);
+    }
+
+    protected function engagementDetails(): Attribute
+    {
+        return Attribute::get(function () {
+            if (! $this->Enga_UIN) {
+                return null;
+            }
+
+            return DB::table('hr_mast_enga_name')
+                ->where('Enga_UIN', $this->Enga_UIN)
+                ->first(['Enga_UIN', 'Enga_Name', 'Enga_Type', 'Enga_Desp']);
+        });
     }
 }

@@ -11,7 +11,7 @@
 
             @if ($contact->Is_Vf == self::STATUS_VERIFIED)
             <span class="inline-flex items-center gap-1 mr-4 px-3 py-1 rounded-full border border-green-400/40 bg-green-600/20 text-green-300 text-sm font-semibold">
-                <i class="bi bi-patch-check-fill"></i> Verified as {{ $contact->Vr_Type }} employee
+                <i class="bi bi-patch-check-fill"></i> Verified as {{ $contact->engagementDetail()?->Enga_Type }} employee
             </span>
             @endif
         </div>
