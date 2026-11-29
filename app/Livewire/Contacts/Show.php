@@ -471,11 +471,8 @@ class Show extends Component
             ->value('Vr_Type');
     }
 
-    public function verify(string $type): void
+    public function verify(): void
     {
-        // the value comes from the browser, so validate it
-        abort_unless(array_key_exists($type, self::VR_TYPES), 422);
-
         $this->validate(
             [
                 'engaName' => ['required', Rule::in($this->engagementNames->all())],
@@ -490,25 +487,23 @@ class Show extends Component
             ]
         );
 
-        $this->setVerification($type, (int) $this->engaUin, $this->pyrlAply);
+        $this->setVerification(true, (int) $this->engaUin, $this->pyrlAply);
     }
 
     public function unverify(): void
     {
-        $this->setVerification(null);
+        $this->setVerification(false);
     }
 
-    private function setVerification(?string $type, ?int $engaUin = null, ?string $pyrlAply = null): void
+    private function setVerification(bool $verified, ?int $engaUin = null, ?string $pyrlAply = null): void
     {
         // mount() runs only on page load, so check permission again here
         abort_unless(\App\Traits\ManagesSettings::hasPermission('Reports'), 403);
 
-        $verified = $type !== null;
         $action = $verified ? 'Verified' : 'Unverified';
-        $label = $verified ? ' as ' . self::VR_TYPES[$type] . ' employee' : '';
 
         try {
-            DB::transaction(function () use ($verified, $type, $engaUin, $pyrlAply) {
+            DB::transaction(function () use ($verified, $engaUin, $pyrlAply) {
                 $contact = Admn_User_Mast::query()
                     ->where('Is_Actv', self::STATUS_ACTIVE)
                     ->lockForUpdate()
@@ -517,10 +512,9 @@ class Show extends Component
                 DB::table('admn_user_mast')
                     ->where('Admn_User_Mast_UIN', $this->contactId)
                     ->update([
-                        'Is_Vf' => $verified ? self::STATUS_VERIFIED : self::STATUS_UNVERIFIED,
-                        'MoOn' => now(),
-                        'Vr_Type' => $type,
-                        'Enga_UIN' => $engaUin,
+                        'Is_Vf'     => $verified ? self::STATUS_VERIFIED : self::STATUS_UNVERIFIED,
+                        'MoOn'      => now(),
+                        'Enga_UIN'  => $engaUin,
                         'Pyrl_Aply' => $pyrlAply,
                     ]);
 
@@ -528,21 +522,19 @@ class Show extends Component
                     DB::table('HR_Mast_Job_Aply')
                         ->where('Aply_UIN', $contact->Hr_application_UIN)
                         ->update([
-                            'IS_Vf' => $verified ? self::STATUS_VERIFIED : null, // 100207
-                            'Vr_At' => $verified ? now() : null,
-                            'Vr_Type' => $type,
-                            'Enga_UIN' => $engaUin,
+                            'IS_Vf'     => $verified ? self::STATUS_VERIFIED : null, // 100207
+                            'Vr_At'     => $verified ? now() : null,
+                            'Enga_UIN'  => $engaUin,
                             'Pyrl_Aply' => $pyrlAply,
                         ]);
                 }
             });
 
             $this->contact->refresh();
-            unset($this->verifiedType); // clear the computed cache
             $this->reset('engaName', 'engaUin', 'pyrlAply');
 
-            $this->logActivity('General Report', "{$action} contact ID: {$this->contactId}{$label}");
-            session()->flash('verify_success', "Contact {$action}{$label} successfully.");
+            $this->logActivity('General Report', "{$action} contact ID: {$this->contactId}");
+            session()->flash('verify_success', "Contact {$action} successfully.");
         } catch (\Exception $e) {
             Log::error("Error updating verification for contact {$this->contactId}: " . $e->getMessage());
             session()->flash('verify_error', 'Could not update verification status.');
