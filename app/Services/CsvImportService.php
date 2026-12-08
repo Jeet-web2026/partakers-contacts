@@ -3,6 +3,7 @@
 namespace App\Services;
 
 use App\Models\Admn_Tag_Mast;
+use App\Models\Admn_User_Mast;
 use Carbon\Carbon;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
@@ -79,7 +80,7 @@ class CsvImportService
         $this->tagCache = [];
 
         if (! $this->organizationUIN) {
-            throw new \Exception('Organization UIN is required for importing contacts. Current session org UIN: '.session('selected_Orga_UIN'));
+            throw new \Exception('Organization UIN is required for importing contacts. Current session org UIN: ' . session('selected_Orga_UIN'));
         }
 
         $handle = fopen($filePath, 'r');
@@ -129,7 +130,7 @@ class CsvImportService
                 // Check for duplicate Email or Mobile Number
                 $email = trim($row['Email'] ?? '');
                 $mobile = trim($row['Phone'] ?? '');
-                
+
                 $duplicateReason = $this->checkDuplicate($email, $mobile);
                 if ($duplicateReason) {
                     $duplicates[] = [
@@ -173,14 +174,16 @@ class CsvImportService
                     $this->handlePhoneCreation($userUIN, $row, $rowNumber);
                     $this->handleEmailCreation($userUIN, $row, $rowNumber);
                     $this->handleTagAssignment($userUIN, $row, $rowNumber);
+                    $this->syncToJobApplication($userUIN, $userData, $row);
+                    $this->createPosting($userUIN);
 
-                    $this->debugInfo["row_{$rowNumber}"] = 'Successfully imported with UIN: '.$userUIN;
+                    $this->debugInfo["row_{$rowNumber}"] = 'Successfully imported with UIN: ' . $userUIN;
                 });
 
                 $this->importedCount++;
             } catch (\Exception $e) {
                 $this->skippedCount++;
-                $errorMsg = "Row {$rowNumber} error: ".$e->getMessage();
+                $errorMsg = "Row {$rowNumber} error: " . $e->getMessage();
                 $this->debugInfo["row_{$rowNumber}"] = $errorMsg;
                 Log::error($errorMsg, [
                     'exception' => $e,
@@ -204,7 +207,7 @@ class CsvImportService
         ];
 
         if ($this->limitReached) {
-            $results['limit_message'] = 'Import process stopped after reaching the maximum limit of '.self::MAX_IMPORT_ROWS.' rows. Any additional rows in the file were ignored.';
+            $results['limit_message'] = 'Import process stopped after reaching the maximum limit of ' . self::MAX_IMPORT_ROWS . ' rows. Any additional rows in the file were ignored.';
         }
 
         // Note: Import activity is logged by the calling component (Index.php / CsvImportService caller)
@@ -257,9 +260,8 @@ class CsvImportService
 
                 $tagsAssigned++;
             }
-
         } catch (\Exception $e) {
-            Log::error("Row {$rowNumber} - Exception during tag assignment: ".$e->getMessage(), [
+            Log::error("Row {$rowNumber} - Exception during tag assignment: " . $e->getMessage(), [
                 'exception' => $e,
             ]);
         }
@@ -331,9 +333,8 @@ class CsvImportService
             }
 
             return null;
-
         } catch (\Exception $e) {
-            Log::error("Error looking up tag '{$tagName}': ".$e->getMessage());
+            Log::error("Error looking up tag '{$tagName}': " . $e->getMessage());
 
             return null;
         }
@@ -371,7 +372,7 @@ class CsvImportService
 
             DB::table('admn_cnta_phon_mast')->insert($phoneData);
         } catch (\Exception $e) {
-            Log::warning("Row {$rowNumber} - Failed to add phone: ".$e->getMessage());
+            Log::warning("Row {$rowNumber} - Failed to add phone: " . $e->getMessage());
         }
     }
 
@@ -405,7 +406,7 @@ class CsvImportService
 
             DB::table('admn_cnta_emai_mast')->insert($emailData);
         } catch (\Exception $e) {
-            Log::warning("Row {$rowNumber} - Failed to add email: ".$e->getMessage());
+            Log::warning("Row {$rowNumber} - Failed to add email: " . $e->getMessage());
         }
     }
 
@@ -476,7 +477,7 @@ class CsvImportService
 
             return $prefix ? $prefix->Prfx_Name_UIN : null;
         } catch (\Exception $e) {
-            Log::error("Error looking up prefix '{$prefixName}': ".$e->getMessage());
+            Log::error("Error looking up prefix '{$prefixName}': " . $e->getMessage());
 
             return null;
         }
@@ -557,5 +558,45 @@ class CsvImportService
         }
 
         return null;
+    }
+
+
+    private function syncToJobApplication(int $userUIN, array $userData, array $row): void
+    {
+        $phone = trim($row['Phone'] ?? '') ?: null;
+        $email = trim($row['Email'] ?? '');
+        $email = filter_var($email, FILTER_VALIDATE_EMAIL) ? $email : null;
+
+        $aplyUIN = DB::table('HR_Mast_Job_Aply')->insertGetId([
+            'FaNm'     => $userData['FaNm'],
+            'MiNm'     => $userData['MiNm'],
+            'SuNm'     => $userData['LaNm'],
+            'Gend'     => $userData['Gend'],
+            'DOB'      => $userData['Brth_Dt'],      // already a Y-m-d string from parseDate()
+            'Mo_No'    => $phone,
+            'Emai'     => $email,
+            'Orga_UIN' => $this->organizationUIN,
+            'CrBy'     => session('authenticated_user_uin'),
+        ], 'Aply_UIN');
+
+        DB::table('admn_user_mast')
+            ->where('Admn_User_Mast_UIN', $userUIN)
+            ->update(['Hr_application_UIN' => $aplyUIN]);
+    }
+
+    private function createPosting(int $aplyUIN): void
+    {
+        DB::table('tbl_empl_posting')->insert([
+            'Aply_UIN'      => $aplyUIN,
+            'Orga_UIN'      => $this->organizationUIN,
+            'Strt_Dt'       => now()->toDateString(),   // Effective Date
+            'Is_Actv'       => 100201,                  // active, same as EmplPosting::STATUS_ACTIVE
+            'Curr_Post_UIN' => null,                    // null = this is the current posting
+            'End_Dt'        => null,
+            'CrBy'          => session('authenticated_user_uin'),
+            'MoBy'          => session('authenticated_user_uin'),
+            'CrOn'          => now()->format('Y-m-d H:i:s'),
+            'MoOn'          => now()->format('Y-m-d H:i:s'),
+        ]);
     }
 }
