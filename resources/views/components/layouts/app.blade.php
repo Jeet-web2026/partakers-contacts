@@ -198,8 +198,8 @@
                             <a href="{{ route('settings.index') }}"
                                 class="flex flex-col items-center justify-center gap-2 rounded-xl border border-white/10 p-8 text-center transition hover:border-primary hover:bg-white/5">
                                 <i class="bi bi-journal-text text-5xl text-white"></i>
-                                <span class="text-xl font-semibold text-white">Contact App Settings</span>
-                                <span class="text-xs text-gray-400">Contact application configuration</span>
+                                <span class="text-xl font-semibold text-white">KYE Settings</span>
+                                <span class="text-xs text-gray-400">KYE application configuration</span>
                             </a>
                         </div>
                     </div>
