@@ -1,10 +1,10 @@
 @props([
-'page' => null,
+    'page' => null,
 ])
 
 @php
-$embedUrl = route('feedback.embed', array_filter(['pageId' => $page]));
-$hrOrigin = rtrim(config('services.hr_app_url'), '/');
+    $embedUrl = route('feedback.embed', array_filter(['pageId' => $page]));
+    $hrOrigin = rtrim(config('services.hr_app_url'), '/');
 @endphp
 
 <div
@@ -25,18 +25,29 @@ $hrOrigin = rtrim(config('services.hr_app_url'), '/');
             this.src = '';
 
             try {
-                // Contacts ka route: server se HR API call karke signed iframe URL laata hai
+                // Server calls the HR API and returns a signed iframe URL
                 const res = await fetch({{ \Illuminate\Support\Js::from($embedUrl) }}, {
-                    headers: { 'Accept': 'application/json' },
+                    headers: {
+                        'Accept': 'application/json',
+                        'X-Requested-With': 'XMLHttpRequest',
+                    },
                     credentials: 'same-origin',
                 });
-                console.log('res', res)
-                if (!res.ok) throw new Error('Could not load feedback form (' + res + ')');
 
-                const { url } = await res.json();
-                if (!url) throw new Error('No embed URL returned');
+                if (!res.ok) {
+                    throw new Error('Could not load feedback form (' + res.status + ')');
+                }
 
-                this.src = url;   // iframe load hone par loading band hoga
+                let data;
+                try {
+                    data = await res.json();
+                } catch (_) {
+                    throw new Error('Unexpected response (are you logged out?)');
+                }
+
+                if (!data?.url) throw new Error('No embed URL returned');
+
+                this.src = data.url;   // loading is turned off by the iframe @load
             } catch (e) {
                 this.error = e.message || 'Something went wrong';
                 this.loading = false;
@@ -77,10 +88,10 @@ $hrOrigin = rtrim(config('services.hr_app_url'), '/');
             x-show="open"
             x-cloak
             class="fixed inset-0 z-[100] flex items-center justify-center bg-black/60 p-4"
-            @click.self.stop="hide()"
-            @click.stop>
+            @click.self.stop="hide()">
 
-            <div class="relative h-full w-full max-w-7xl overflow-hidden rounded-xl border border-white/10 bg-card shadow-xl">
+            <div class="relative h-full w-full max-w-7xl overflow-hidden rounded-xl border border-white/10 bg-card shadow-xl"
+                 @click.stop>
                 <button
                     type="button"
                     @click.stop="hide()"
@@ -89,7 +100,7 @@ $hrOrigin = rtrim(config('services.hr_app_url'), '/');
                     <i class="bi bi-x-lg"></i>
                 </button>
 
-                <div x-show="loading"
+                <div x-show="loading && !error"
                     class="absolute inset-0 z-10 flex items-center justify-center bg-card text-sm text-muted-foreground">
                     Loading…
                 </div>
