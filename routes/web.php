@@ -86,6 +86,7 @@ Route::middleware(['api.authenticated'])->group(function () {
         Route::get('/contacts', ContactsIndex::class)->name('contacts.index');
         Route::get('/contacts/create', ContactsCreate::class)->name('contacts.create');
         Route::get('/settings', \App\Livewire\Settings\Index::class)->name('settings.index');
+        Route::get('/feedback/embed', [RedirectAuthController::class, 'embdedFeedback'])->name('feedback.embed');
 
 
         // ✅ NEW: Added security middleware

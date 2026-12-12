@@ -4,10 +4,13 @@ namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
 use App\Models\Admn_Cnta_Link_Mast;
+use App\Support\FeedbackToken;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Facades\Session;
 use Illuminate\Support\Facades\URL;
 use Illuminate\Support\Str;
 
@@ -224,5 +227,44 @@ class RedirectAuthController extends Controller
             'user_agent' => request()->userAgent(),
             'timestamp' => now()
         ]);
+    }
+
+    public function embdedFeedback(Request $request)
+    {
+        $request->validate(['pageId' => ['nullable', 'string', 'max:255']]);
+
+        $user = $this->currentUser();
+        abort_unless($user, 401, 'Not logged in');
+
+        $res = Http::withToken(FeedbackToken::make($user))
+            ->acceptJson()
+            ->timeout(10)
+            ->get(rtrim(config('services.hr_app_url'), '/') . '/api/feedback/embed-url', [
+                'pageId' => $request->query('pageId'),
+            ]);
+
+        abort_if($res->failed(), 502, 'HR app returned ' . $res->status());
+
+        return response()->json(['url' => $res->json('url')]);
+    }
+
+    private function currentUser(): ?array
+    {
+        $uin = Session::get('authenticated_user_uin');
+
+        $user = DB::table('admn_user_logi_mast')
+            ->where('User_UIN', $uin)
+            ->select('User_UIN', 'User_Name', 'Prmy_Emai', 'Stau_UIN')
+            ->first();
+
+        if (! $uin) {
+            return null;
+        }
+
+        return [
+            'id'    => $uin,
+            'name'  => $user->User_Name,
+            'email' => $user->Prmy_Emai,
+        ];
     }
 }

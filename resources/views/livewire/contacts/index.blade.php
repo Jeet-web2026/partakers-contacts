@@ -77,6 +77,7 @@
                 </a>
             @endif
             @endif
+            <x-feedback-button page="10000019" />
 
             <button @click="showSearch = !showSearch"
                 class="inline-flex items-center justify-center gap-2 font-bold p-2 sm:px-4 rounded transition"

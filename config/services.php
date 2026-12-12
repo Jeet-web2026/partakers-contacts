@@ -43,6 +43,7 @@ return [
         'url' => env('PRICING_APP_URL', 'https://subscription.partakers.in'),
     ],
 
-    'hr_app_url' => env('HR_APP_URL')
+    'hr_app_url' => env('HR_APP_URL'),
+    'feedback_secret' => env('FEEDBACK_SHARED_SECRET'),
 
 ];
