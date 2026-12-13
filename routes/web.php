@@ -9,6 +9,7 @@ use App\Livewire\Contacts\Show as ContactsShow;
 use App\Livewire\Organizations\Select;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Route;
 
@@ -39,6 +40,24 @@ Route::get('/session-bootstrap', function (Request $request) {
 
     return redirect()->away($request->query('page')); // or Settings::getUrl(panel: 'admin')
 })->middleware('signed')->name('session.bootstrap');
+
+Route::get('/sso', function (Request $request) {
+    $data = (string) $request->query('data');
+    $sig  = (string) $request->query('sig');
+
+    abort_unless(hash_equals(hash_hmac('sha256', $data, env('SSO_SECRET', 1234)), $sig), 403);
+
+    $p = json_decode(base64_decode($data), true);
+    abort_if(! $p || $p['exp'] < now()->timestamp, 403);
+    // Build the session the same way your normal login does
+    $request->session()->regenerate();
+    session([
+        'authenticated_user_uin' => $p['user_uin'],
+        'selected_Orga_UIN'      => $p['orga_uin'],
+    ]);
+
+    return redirect('/settings?tab=' . urlencode($request->query('tab', 'profile')));
+});
 
 // API authenticated routes
 Route::middleware(['api.authenticated'])->group(function () {
